@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lento Monitor</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f6f3ee; --surface: #ffffff; --ink: #1f1a24; --ink-2: #6d6672;
+    --grid: #ebe6df; --axis: #c9c2ba; --border: rgba(40,25,45,0.10);
+    --deep: #257de0; --rem: #f47230; --core: #00b894; --awake: #c2c2c2;
+    --critical: #dc3c3d;
+    --accent: #b5621f; --accent-soft: #f6e6d6; --plum: #2a1f33;
+    --shadow: 0 1px 2px rgba(40,25,45,.05), 0 6px 20px rgba(40,25,45,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #120e16; --surface: #1d1822; --ink: #f0ebe4; --ink-2: #a39aa8;
+      --grid: #2f2836; --axis: #4a4250; --border: rgba(255,240,225,0.09);
+      --deep: #338ced; --rem: #e76624; --core: #00a888; --awake: #4a4250;
+      --accent: #f0a868; --accent-soft: #3a2a22; --plum: #0c090f;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", system-ui, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  .topbar { background: var(--plum); color: #f3e9dc; }
+  .topbar .inner { max-width: 1120px; margin: 0 auto; padding: 18px 20px; display: flex; align-items: center; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+  .brand svg { width: 64px; height: 26px; }
+  .brand h1 { font-size: 20px; font-weight: 650; letter-spacing: .01em; margin: 0; line-height: 1.1; }
+  .brand p { margin: 0; font-size: 12.5px; color: #b9a9b8; }
+  .topbar button { background: transparent; color: #f3e9dc; border-color: rgba(243,233,220,.3); }
+  .topbar button:hover { background: rgba(243,233,220,.1); }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 72px; }
+  h2 { font-size: 16px; font-weight: 650; margin: 0 0 2px; }
+  .sub { color: var(--ink-2); font-size: 13px; margin: 0 0 14px; max-width: 70ch; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+          margin-bottom: 18px; box-shadow: var(--shadow); }
+  button, select, input { font: inherit; color: inherit; background: var(--surface);
+         border: 1px solid var(--axis); border-radius: 8px; padding: 7px 12px; }
+  button { cursor: pointer; transition: background .12s; }
+  button:hover { background: var(--page); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.06); background: var(--accent); }
+  @media (prefers-color-scheme: dark) { button.primary { color: #1f1a24; } }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filters { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+  .filters label { color: var(--ink-2); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-bottom: 18px; }
+  @media (max-width: 1040px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px 12px;
+          box-shadow: var(--shadow); }
+  .tile .label { color: var(--ink-2); font-size: 12.5px; }
+  .tile .value { font-size: 28px; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .tile .value small { font-size: 14px; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
+  .tile .note { color: var(--ink-2); font-size: 12.5px; }
+  .scroll { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), #nights th:nth-child(3), #nights td:nth-child(3) { text-align: left; }
+  th { color: var(--ink-2); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  tbody tr:last-child td { border-bottom: 0; }
+  #nights tbody tr { cursor: pointer; }
+  #nights tbody tr:hover, #nights tbody tr:focus { background: var(--page); outline: none; }
+  #nights tbody tr.selected { background: var(--accent-soft); }
+  #nights tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); padding-left: 10px; font-weight: 600; }
+  #shift tr.lead td { border-top: 1px solid var(--axis); }
+  #shift tbody tr:first-child td { border-top: 0; }
+  #shift tr.sham td { color: var(--ink-2); }
+  #shift td:first-child { font-weight: 600; }
+  #shift tr.part td:first-child { visibility: hidden; }
+  #arms tr.lead td { font-weight: 600; border-top: 1px solid var(--axis); }
+  #arms tbody tr:first-child td { border-top: 0; }
+  #arms tr.part td { color: var(--ink-2); }
+  #arms tr.part td:first-child { visibility: hidden; }
+  .pill { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 999px;
+          border: 1px solid var(--axis); color: var(--ink-2); }
+  .pill.exploration { background: var(--accent-soft); border-color: transparent; color: var(--ink); }
+  .pill.personalised { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+  .meter { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .meter i { display: block; width: 64px; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+  .meter i b { display: block; height: 100%; border-radius: 3px; background: var(--ink-2); }
+  .trends { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 28px; }
+  @media (max-width: 900px) { .trends { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .trends { grid-template-columns: 1fr; } }
+  .trend { position: relative; min-width: 0; }
+  .trend h3 { font-size: 13px; font-weight: 600; margin: 0; }
+  .trend .hint { color: var(--ink-2); font-size: 12px; margin: 0 0 4px; }
+  .trend .means { color: var(--ink-2); font-size: 12px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+  .trend .means b { color: var(--ink); font-weight: 600; }
+  .trend svg text { fill: var(--ink-2); font-size: 10.5px; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 10px; padding: 7px 10px; font-size: 12.5px; box-shadow: 0 6px 24px rgba(0,0,0,.18);
+         display: none; white-space: nowrap; z-index: 2; }
+  .tip b { font-weight: 600; } .tip .k { color: var(--ink-2); }
+  .empty { color: var(--ink-2); text-align: center; padding: 28px 0 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; color: var(--ink-2); font-size: 13px; margin: 4px 0 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .chart { position: relative; }
+  svg { display: block; width: 100%; height: auto; }
+  #hypno text { fill: var(--ink-2); font-size: 11px; }
+  #hypno text.lane { font-size: 9.5px; }
+  #hypno text.strong { fill: var(--ink); font-weight: 600; }
+  #chart text { fill: var(--ink-2); font-size: 11px; }
+  #tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 10px; padding: 9px 12px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.18);
+         display: none; min-width: 160px; }
+  #tip b { font-weight: 600; }
+  #tip .row { display: flex; justify-content: space-between; gap: 14px; }
+  #tip .k { color: var(--ink-2); }
+  #login, #setup { max-width: 380px; margin: 8vh auto 0; padding: 28px; }
+  form.login { display: grid; gap: 10px; }
+  form.login input { padding: 10px 12px; }
+  form.login button { padding: 10px 12px; margin-top: 4px; }
+  .error { color: var(--critical); font-size: 13px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="topbar"><div class="inner">
+  <div class="brand">
+    <svg viewBox="0 0 64 26" aria-hidden="true">
+      <circle cx="5" cy="9" r="2.2" fill="#e8743b"/><circle cx="14" cy="11" r="2.6" fill="#ec8a48"/>
+      <circle cx="26" cy="13" r="3.1" fill="#f0a05a"/><circle cx="41" cy="14.5" r="3.6" fill="#f4b873"/>
+      <circle cx="56" cy="15" r="6.5" fill="none" stroke="#f8d49a" stroke-width="1.5"/><circle cx="56" cy="15" r="3.4" fill="#f8d49a"/>
+    </svg>
+    <div><h1>Lento</h1><p>Sleep study monitor</p></div>
+  </div>
+  <button id="signout" class="hidden">Sign out</button>
+</div></div>
+<main>
+
+  <section id="setup" class="card hidden">
+    <h2>Not connected yet</h2>
+    <p class="sub">Open <code>dashboard/config.js</code> and fill in your Supabase project URL and anon key, then reload.</p>
+  </section>
+
+  <section id="login" class="card hidden">
+    <h2>Sign in</h2>
+    <p class="sub">Use the owner login you created in Supabase.</p>
+    <form class="login" id="loginForm">
+      <input id="email" type="email" placeholder="Email" autocomplete="username" required>
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Sign in</button>
+      <div class="error" id="loginError"></div>
+    </form>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="filters">
+      <label>Period
+        <select id="range">
+          <option value="7">Last 7 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="0">All time</option>
+        </select>
+      </label>
+      <label>Watch <select id="device"></select></label>
+      <button id="reload">Reload</button>
+      <span class="sub" id="loadNote" style="margin:0"></span>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <div class="card hidden" id="trendCard">
+      <h2>Night by night</h2>
+      <p class="sub" id="trendSub"></p>
+      <div class="legend hidden" id="trendLegend"></div>
+      <div class="trends" id="trends"></div>
+    </div>
+
+    <div class="card hidden" id="hypnoCard">
+      <h2>Sleep stages</h2>
+      <p class="sub" id="hypnoSub"></p>
+      <div class="filters" style="margin-bottom:10px">
+        <label>Blocks shown <select id="hypnoArm"></select></label>
+      </div>
+      <div class="legend" id="hypnoLegend"></div>
+      <div class="chart"><svg id="hypno" role="img" aria-label="Sleep stages through each night, one row per night"></svg><div class="tip" id="hypnoTip"></div></div>
+    </div>
+
+    <div class="card hidden" id="armsCard">
+      <h2>By setting and sleep stage</h2>
+      <p class="sub">Exploration blocks only. Stage is the watch's own stage at the moment the block started. Heart-rate changes are against the minute before the block.</p>
+      <div class="scroll"><table id="arms"><thead></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card hidden" id="shiftCard">
+      <h2>What each setting does to the sleep stage</h2>
+      <p class="sub">Where the watch placed you 5 minutes after a block began, by the stage you were in when it began. Compare each setting with Sham in the same stage: sham shows what sleep does when left alone.</p>
+      <div class="filters" style="margin-bottom:10px">
+        <label>Part of the night
+          <select id="shiftWindow">
+            <option value="0">Whole night</option>
+            <option value="120">Last 2 hours before waking</option>
+            <option value="-120">Before the last 2 hours</option>
+          </select>
+        </label>
+      </div>
+      <div class="scroll"><table id="shift"><thead></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>Nights</h2>
+      <p class="sub">Select a night to see its recording. "Moved" counts blocks followed by wrist movement within a minute.</p>
+      <div class="scroll"><table id="nights"><thead></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card hidden" id="detail">
+      <h2 id="detailTitle"></h2>
+      <p class="sub" id="detailSub"></p>
+      <div class="legend" id="legend"></div>
+      <div class="chart"><svg id="chart" role="img" aria-label="Night recording: sleep stages, stimulation blocks, heart rate and wrist movement over time"></svg><div id="tip"></div></div>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const cfg = window.SLEEPSTIM_CONFIG || {};
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const SVG = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+let token = sessionStorage.getItem("sleepstim-token");
+let allNights = [];
+let selectedId = null;
+
+// ---------- data access ----------
+async function api(path, options = {}) {
+  const res = await fetch(cfg.url.replace(/\/$/, "") + path, {
+    ...options,
+    headers: { apikey: cfg.anonKey, Authorization: "Bearer " + (token || cfg.anonKey),
+               "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  if (res.status === 401) { signOut(); throw new Error("Session expired. Please sign in again."); }
+  if (!res.ok) throw new Error((await res.text()).slice(0, 200) || res.statusText);
+  return res.json();
+}
+
+async function signIn(email, password) {
+  const res = await fetch(cfg.url.replace(/\/$/, "") + "/auth/v1/token?grant_type=password", {
+    method: "POST", headers: { apikey: cfg.anonKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error_description || body.msg || "Sign-in failed");
+  token = body.access_token;
+  sessionStorage.setItem("sleepstim-token", token);
+}
+
+function signOut() {
+  token = null;
+  sessionStorage.removeItem("sleepstim-token");
+  show();
+}
+
+// ---------- helpers ----------
+const minutesText = m => { if (m == null) return "–"; m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + "m"; };
+const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
+const signed = v => v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1);
+const timeText = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const shortId = id => (id || "").slice(0, 8);
+
+function stageMinutes(s, stage) {
+  if (!s.stages) return null;
+  return s.stages.filter(x => x.stage === stage).reduce((sum, x) => sum + (new Date(x.end) - new Date(x.start)) / 60000, 0);
+}
+function blockStats(blocks) {
+  const withHr = blocks.filter(b => b.hrBefore != null && b.hrAfter != null);
+  return {
+    n: blocks.length,
+    moved: blocks.filter(b => b.moved).length,
+    movedRate: blocks.length ? blocks.filter(b => b.moved).length / blocks.length : null,
+    hrChange: withHr.length ? withHr.reduce((s, b) => s + (b.hrAfter - b.hrBefore), 0) / withHr.length : null,
+    hrDuring: (d => d.length ? d.reduce((s, b) => s + (b.hrDuring - b.hrBefore), 0) / d.length : null)(
+      blocks.filter(b => b.hrBefore != null && b.hrDuring != null)),
+  };
+}
+function filteredNights() {
+  const days = +$("range").value, device = $("device").value;
+  const since = days ? Date.now() - days * 86400000 : 0;
+  return allNights.filter(n => new Date(n.started_at) >= since && (!device || n.device_id === device));
+}
+
+// ---------- rendering ----------
+function show() {
+  const configured = cfg.url && cfg.anonKey;
+  $("setup").classList.toggle("hidden", !!configured);
+  $("login").classList.toggle("hidden", !configured || !!token);
+  $("app").classList.toggle("hidden", !configured || !token);
+  $("signout").classList.toggle("hidden", !token);
+  if (configured && token) load();
+}
+
+async function load() {
+  $("loadNote").textContent = "Loading…";
+  $("app").style.opacity = allNights.length ? 0.6 : 1;
+  try {
+    allNights = await api("/rest/v1/nights?select=id,device_id,device_label,started_at,ended_at,summary,app_version,uploaded_at&order=started_at.desc");
+    const devices = [...new Set(allNights.map(n => n.device_id))];
+    const current = $("device").value;
+    $("device").replaceChildren(el("option", "All watches"));
+    $("device").firstChild.value = "";
+    for (const d of devices) {
+      const label = allNights.find(n => n.device_id === d).device_label;
+      const o = el("option", label || "Watch " + shortId(d)); o.value = d; $("device").append(o);
+    }
+    $("device").value = devices.includes(current) ? current : "";
+    $("loadNote").textContent = "";
+    render();
+  } catch (e) {
+    $("loadNote").textContent = e.message;
+  } finally {
+    $("app").style.opacity = 1;
+  }
+}
+
+function render() {
+  const nights = filteredNights();
+  // Once heart-paced blocks exist, the headline numbers use only those: the first design
+  // (10 light taps) was a different experiment and is not pooled with it.
+  const allBlocks = nights.flatMap(n => n.summary.blocks || []);
+  const explored = allBlocks.filter(b => b.arm != null);
+  const paced = allBlocks.filter(b => b.pace != null);
+  const blocks = explored.length ? explored : paced.length ? paced : allBlocks;
+  const design = explored.length ? "exploration blocks" : paced.length ? "heart-paced blocks" : "light-tap blocks";
+  renderTrends(nights);
+  renderHypno(nights);
+  renderArms(nights);
+  renderShift(nights);
+  const buzz = blockStats(blocks.filter(b => b.stim)), sham = blockStats(blocks.filter(b => !b.stim));
+
+  const tiles = [
+    ["Nights", String(nights.length), new Set(nights.map(n => n.device_id)).size + " watch(es)"],
+    ["Blocks", String(buzz.n + sham.n), buzz.n + " buzz · " + sham.n + " sham · " + design],
+    ["Moved after buzz", pct(buzz.movedRate), buzz.moved + " of " + buzz.n],
+    ["Moved after sham", pct(sham.movedRate), sham.moved + " of " + sham.n],
+    ["Heart rate during buzz", signed(buzz.hrDuring), "sham " + signed(sham.hrDuring), buzz.hrDuring == null ? "" : "bpm"],
+    ["Heart rate after buzz", signed(buzz.hrChange), "sham " + signed(sham.hrChange), buzz.hrChange == null ? "" : "bpm"],
+  ];
+  $("tiles").replaceChildren(...tiles.map(([label, value, note, unit]) => {
+    const t = el("div", null, "tile"), v = el("div", value, "value");
+    if (unit) v.append(el("small", unit));
+    t.append(el("div", label, "label"), v, el("div", note, "note"));
+    return t;
+  }));
+
+  const head = ["Night", "Watch", "Phase", "Asleep", "Deep (watch)", "Deep (est.)", "Restless", "Sleeping HR", "Rating", "Buzz moved", "Sham moved"];
+  const tr = el("tr"); head.forEach(h => tr.append(el("th", h)));
+  $("nights").tHead.replaceChildren(tr);
+  $("nights").tBodies[0].replaceChildren(...nights.map(n => {
+    const s = n.summary, b = s.blocks || [];
+    const bz = blockStats(b.filter(x => x.stim)), sh = blockStats(b.filter(x => !x.stim));
+    const watchAsleep = s.stages ? ["core", "deep", "rem"].reduce((t, k) => t + stageMinutes(s, k), 0) : null;
+    const estAsleep = ((s.asleepEpochs || 0) + (s.deepEpochs || 0)) * s.epochSeconds / 60;
+    const start = new Date(n.started_at);
+    const cells = [
+      start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " " + timeText(start),
+      n.device_label || shortId(n.device_id),
+      s.phase ? s.phase[0].toUpperCase() + s.phase.slice(1) : "–",
+      minutesText(watchAsleep ?? estAsleep) + (watchAsleep == null ? " est." : ""),
+      minutesText(stageMinutes(s, "deep")),
+      minutesText((s.deepEpochs || 0) * s.epochSeconds / 60),
+      s.restlessEpisodes ?? "–",
+      s.sleepingHeartRate == null ? "–" : Math.round(s.sleepingHeartRate) + " bpm",
+      s.rating ?? "–",
+      bz.n ? bz.moved + " / " + bz.n : "–",
+      sh.n ? sh.moved + " / " + sh.n : "–",
+    ];
+    const row = el("tr"); row.tabIndex = 0;
+    cells.forEach((c, i) => {
+      const td = el("td", i === 2 && s.phase ? null : String(c));
+      if (i === 2 && s.phase) td.append(el("span", String(c), "pill " + s.phase));
+      row.append(td);
+    });
+    if (n.id === selectedId) row.classList.add("selected");
+    const open = () => { selectedId = n.id; render(); showDetail(n); };
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", e => { if (e.key === "Enter") open(); });
+    return row;
+  }));
+  if (!nights.length) {
+    const td = el("td", allNights.length ? "No nights in this period. Try a longer one." : "No nights have been shared yet.", "empty");
+    td.colSpan = head.length; const r = el("tr"); r.append(td); r.style.cursor = "default";
+    $("nights").tBodies[0].replaceChildren(r);
+  }
+  if (!nights.some(n => n.id === selectedId)) $("detail").classList.add("hidden");
+}
+
+// ---------- night-by-night trends ----------
+const PHASES = { before: "Before programme", baseline: "Baseline", exploration: "Exploration", personalised: "Personalised" };
+const hoursText = v => minutesText(v * 60);
+const TRENDS = [
+  { title: "Time asleep", hint: "Higher is better", fmt: hoursText, axis: v => v.toFixed(1) + "h",
+    get: s => { const w = s.stages && s.stages.length ? ["core", "deep", "rem"].reduce((t, k) => t + stageMinutes(s, k), 0)
+                : ((s.asleepEpochs || 0) + (s.deepEpochs || 0)) * s.epochSeconds / 60; return w ? w / 60 : null; } },
+  { title: "Deep sleep", hint: "From the watch · higher is better", fmt: minutesText, axis: v => Math.round(v) + "m",
+    get: s => s.stages && s.stages.length ? stageMinutes(s, "deep") : null },
+  { title: "Awake during the night", hint: "From the watch · lower is better", fmt: minutesText, axis: v => Math.round(v) + "m",
+    get: s => s.stages && s.stages.length ? stageMinutes(s, "awake") : null },
+  { title: "Restless episodes", hint: "Lower is better", fmt: v => String(Math.round(v * 10) / 10), axis: v => String(Math.round(v)),
+    get: s => s.restlessEpisodes ?? null },
+  { title: "Sleeping heart rate", hint: "Lower usually means calmer sleep", fmt: v => v.toFixed(1) + " bpm", axis: v => String(Math.round(v)),
+    get: s => s.sleepingHeartRate ?? null },
+  { title: "Morning rating", hint: "1 to 5 · higher is better", fmt: v => String(Math.round(v * 10) / 10), axis: v => String(v), range: [1, 5],
+    get: s => s.rating ?? null },
+];
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+
+function renderTrends(nights) {
+  // Full nights only (3 hours or more), oldest first, numbered per watch.
+  const full = nights.filter(n => n.ended_at && new Date(n.ended_at) - new Date(n.started_at) >= 3 * 3600000)
+                     .sort((a, b) => new Date(a.started_at) - new Date(b.started_at));
+  const byWatch = new Map();
+  for (const n of full) { if (!byWatch.has(n.device_id)) byWatch.set(n.device_id, []); byWatch.get(n.device_id).push(n); }
+  const watches = [...byWatch.values()];
+  const count = Math.max(0, ...watches.map(w => w.length));
+  $("trendCard").classList.toggle("hidden", count < 2);
+  if (count < 2) return;
+  const single = watches.length === 1;
+  $("trendSub").textContent = (single ? "Each point is one night. " : "Each thin line is one watch, lined up by night number; the dark line is the average. ")
+    + "Nights shorter than 3 hours are left out. Sleep varies a lot from night to night, so judge the phases by their averages, and only after a good number of nights.";
+  const key = (name, bold) => { const item = el("span"); const m = svgEl("svg", { width: 22, height: 10, viewBox: "0 0 22 10" }); m.style.width = "22px";
+    m.append(svgEl("line", { x1: 1, x2: 21, y1: 5, y2: 5, stroke: bold ? "var(--ink)" : "var(--axis)", "stroke-width": bold ? 2 : 1.5, "stroke-linecap": "round" }));
+    item.append(m, document.createTextNode(name)); return item; };
+  $("trendLegend").classList.toggle("hidden", single);
+  $("trendLegend").replaceChildren(key("Average", true), key("One watch", false));
+  $("trends").replaceChildren(...TRENDS.map(t => drawTrend(t, watches, count, single)));
+}
+
+function drawTrend(t, watches, count, single) {
+  const box = el("div", null, "trend");
+  box.append(el("h3", t.title), el("p", t.hint, "hint"));
+  const series = watches.map(w => w.map(n => t.get(n.summary)));
+  const avg = Array.from({ length: count }, (_, i) => mean(series.map(sr => sr[i]).filter(v => v != null)));
+  const values = series.flat().filter(v => v != null);
+  if (values.length < 2) { box.append(el("p", "Not enough nights with this measure yet.", "means")); return box; }
+
+  const W = 340, H = 168, L = 34, R = 10, T = 20, B = 22;
+  let [lo, hi] = t.range || [Math.min(...values), Math.max(...values)];
+  if (!t.range) { const pad = (hi - lo || Math.abs(hi) || 1) * 0.15; lo -= pad; hi += pad; if (Math.min(...values) >= 0) lo = Math.max(0, lo); }
+  const x = i => L + (count === 1 ? 0.5 : i / (count - 1)) * (W - L - R);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t.title + " for each night" });
+  const add = (tag, attrs, text) => { const e = svgEl(tag, attrs); if (text != null) e.textContent = text; svg.append(e); return e; };
+
+  for (const v of t.range ? [1, 2, 3, 4, 5] : [lo, (lo + hi) / 2, hi]) {
+    add("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 });
+    add("text", { x: L - 6, y: y(v), "text-anchor": "end", "dominant-baseline": "middle" }, t.axis(v));
+  }
+  const step = Math.ceil(count / 7);
+  for (let i = 0; i < count; i += step) add("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, String(i + 1));
+
+  // Where the programme changes phase, for a single watch: a dashed line and the phase's name.
+  const phases = single ? watches[0].map(n => n.summary.phase || "before") : [];
+  let lastLabelEnd = -1e9;
+  phases.forEach((ph, i) => {
+    if (i && ph === phases[i - 1]) return;
+    const px = i ? (x(i - 1) + x(i)) / 2 : L;
+    if (i) add("line", { x1: px, x2: px, y1: T - 6, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, "stroke-dasharray": "3 3" });
+    if (px + 3 > lastLabelEnd) { add("text", { x: px + (i ? 4 : 0), y: 9 }, PHASES[ph] || ph); lastLabelEnd = px + (PHASES[ph] || ph).length * 6 + 8; }
+  });
+
+  const path = pts => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+  const pointsOf = sr => sr.map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean);
+  if (!single) for (const sr of series)
+    add("path", { d: path(pointsOf(sr)), fill: "none", stroke: "var(--axis)", "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  const main = pointsOf(avg);
+  add("path", { d: path(main), fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  for (const p of main) add("circle", { cx: p[0], cy: p[1], r: 4, fill: "var(--ink)", stroke: "var(--surface)", "stroke-width": 2 });
+  box.append(svg);
+
+  // Phase averages in words, so the comparison doesn't rest on reading the line.
+  const groups = new Map();
+  watches.forEach((w, wi) => w.forEach((n, i) => { const v = series[wi][i]; if (v == null) return;
+    const ph = n.summary.phase || "before"; if (!groups.has(ph)) groups.set(ph, []); groups.get(ph).push(v); }));
+  const means = el("p", null, "means");
+  Object.keys(PHASES).filter(ph => groups.has(ph)).forEach((ph, i) => {
+    if (i) means.append(document.createTextNode("  ·  "));
+    means.append(document.createTextNode(PHASES[ph] + " "), el("b", t.fmt(mean(groups.get(ph)))),
+                 document.createTextNode(" (" + groups.get(ph).length + ")"));
+  });
+  box.append(means);
+
+  // Hover: snap to the nearest night.
+  const tip = el("div", null, "tip"); box.append(tip);
+  const cross = add("line", { y1: T, y2: H - B, stroke: "var(--ink-2)", "stroke-width": 1, visibility: "hidden" });
+  const hit = add("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
+  hit.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect();
+    const fx = (ev.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(count - 1, Math.round((fx - L) / (W - L - R) * (count - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    const n = single ? watches[0][i] : null;
+    const head = "Night " + (i + 1) + (n ? " · " + new Date(n.started_at).toLocaleDateString([], { month: "short", day: "numeric" }) : "");
+    const line = el("div"); line.append(el("span", (single ? t.title : "Average") + " ", "k"), el("b", avg[i] == null ? "–" : t.fmt(avg[i])));
+    tip.replaceChildren(el("b", head), line);
+    if (n) tip.append(el("div", PHASES[n.summary.phase || "before"], "k"));
+    tip.style.display = "block";
+    const px = x(i) / W * r.width, flip = px > r.width - tip.offsetWidth - 16;
+    tip.style.left = (flip ? px - tip.offsetWidth - 10 : px + 10) + "px";
+    tip.style.top = (r.top - box.getBoundingClientRect().top + 22) + "px";
+  });
+  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+  return box;
+}
+
+// ---------- sleep-stage graphs ----------
+function blockKey(text, filled, tick) {
+  const item = el("span"), m = svgEl("svg", { width: 14, height: 18, viewBox: "0 0 14 18" }); m.style.width = "14px";
+  if (tick) m.append(svgEl("line", { x1: 7, x2: 7, y1: 1, y2: 17, stroke: "var(--critical)", "stroke-width": 1.5 }));
+  else m.append(svgEl("circle", { cx: 7, cy: 9, r: 3.6, fill: filled ? "var(--ink)" : "var(--surface)", stroke: "var(--ink)", "stroke-width": 1.2 }));
+  item.append(m, document.createTextNode(text)); return item;
+}
+const LANES = [["awake", "Awake"], ["rem", "REM"], ["core", "Core"], ["deep", "Deep"]];
+const HYPNO_MAX = 14;
+
+function renderHypno(nights) {
+  // Full nights, newest first, placed on a shared clock so bedtimes and wake times line up.
+  const full = nights.filter(n => n.ended_at && new Date(n.ended_at) - new Date(n.started_at) >= 3 * 3600000);
+  const shown = full.slice(0, HYPNO_MAX);
+  $("hypnoCard").classList.toggle("hidden", !shown.length);
+  if (!shown.length) return;
+  const many = new Set(shown.map(n => n.device_id)).size > 1;
+  $("hypnoSub").textContent = "One row per night, from the watch's own sleep tracking. Each row runs from Awake at the top down to Deep at the bottom. Under each row, every setting has its own line of marks showing when its blocks were played: look straight up from a mark to see which stage it fell in. Select a row to open that night's recording."
+    + (full.length > shown.length ? " Showing the latest " + shown.length + " of " + full.length + " nights." : "");
+  $("hypnoLegend").replaceChildren(...LANES.map(([key, name]) => {
+    const item = el("span"), sw = el("span", null, "swatch"); sw.style.background = `var(--${key})`;
+    item.append(sw, document.createTextNode(name)); return item;
+  }), blockKey("Tap block", true), blockKey("Sham block", false), blockKey("Moved within a minute", false, true));
+  // One line per setting that was actually used in these nights. Blocks from before the
+  // settings existed go on a line of their own.
+  const laneOf = b => b.arm || (b.stim ? "early" : "sham");
+  const used = new Set(shown.flatMap(n => (n.summary.blocks || []).map(laneOf)));
+  const allLanes = [...ARMS, ["early", "Early taps"]].filter(([key]) => used.has(key));
+  const pick = $("hypnoArm"), chosen = pick.value;
+  if (!pick.options.length) {
+    const all = el("option", "All settings"); all.value = ""; pick.append(all);
+    for (const [arm, name] of [...ARMS, ["early", "Early taps"]]) { const o = el("option", name + " only"); o.value = arm; pick.append(o); }
+    pick.value = chosen || "";
+  }
+  const wanted = pick.value;
+  const lanes = allLanes.filter(([key]) => !wanted || key === wanted);
+
+  // Hours since the noon before the night began, so 11 pm and 1 am sit side by side.
+  const noonBefore = n => { const d = new Date(n.started_at), noon = new Date(d); noon.setHours(12, 0, 0, 0); if (d < noon) noon.setDate(noon.getDate() - 1); return +noon; };
+  const rows = shown.map(n => ({ n, noon: noonBefore(n), a: (+new Date(n.started_at) - noonBefore(n)) / 3600000, b: (+new Date(n.ended_at) - noonBefore(n)) / 3600000 }));
+  const lo = Math.floor(Math.min(...rows.map(r => r.a))), hi = Math.ceil(Math.max(...rows.map(r => r.b)));
+  const W = 1000, L = 118, R = 150, T = 6, rowH = 46, markH = 11, strip = 6 + lanes.length * markH, gap = 16 + strip, laneH = rowH / 4;
+  const H = T + rows.length * (rowH + gap) + 18;
+  const x = h => L + (h - lo) / (hi - lo) * (W - L - R);
+  const svg = $("hypno"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren();
+  const add = (tag, attrs, text) => { const e = svgEl(tag, attrs); if (text != null) e.textContent = text; svg.append(e); return e; };
+  const clock = h => { const d = new Date(2000, 0, 1, 12); d.setMinutes(Math.round(h * 60)); return timeText(d); };
+
+  for (let h = lo; h <= hi; h++) {
+    add("line", { x1: x(h), x2: x(h), y1: T, y2: H - 18, stroke: "var(--grid)", "stroke-width": 1 });
+    if ((h - lo) % 2 === 0 || hi - lo <= 8) add("text", { x: x(h), y: H - 4, "text-anchor": "middle" }, clock(h));
+  }
+  rows.forEach((r, i) => {
+    const y0 = T + i * (rowH + gap), s = r.n.summary, start = new Date(r.n.started_at);
+    add("text", { x: 0, y: y0 + rowH / 2 - 7, "dominant-baseline": "middle", class: "strong" },
+        start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }));
+    add("text", { x: 0, y: y0 + rowH / 2 + 9, "dominant-baseline": "middle" },
+        "from " + timeText(start) + (many ? " · " + (r.n.device_label || shortId(r.n.device_id)) : ""));
+    add("rect", { x: x(r.a), y: y0, width: x(r.b) - x(r.a), height: rowH, rx: 4, fill: "var(--page)" });
+    // Blocks, under the stages: one line per setting. Filled = taps, hollow = sham, red tick = moved.
+    r.blocks = (s.blocks || []).filter(b => lanes.some(l => l[0] === laneOf(b)));
+    lanes.forEach(([key, name], li) => {
+      const ly = y0 + rowH + 6 + li * markH + markH / 2;
+      add("text", { x: L - 10, y: ly, "text-anchor": "end", "dominant-baseline": "middle", class: "lane" }, name);
+      add("line", { x1: x(r.a), x2: x(r.b), y1: ly, y2: ly, stroke: "var(--grid)", "stroke-width": 1 });
+      for (const b of r.blocks) {
+        if (laneOf(b) !== key) continue;
+        const bx = x((+new Date(b.time) - r.noon) / 3600000);
+        if (b.moved) add("line", { x1: bx, x2: bx, y1: ly - 5, y2: ly + 5, stroke: "var(--critical)", "stroke-width": 1.5 });
+        add("circle", { cx: bx, cy: ly, r: 2.8, fill: b.stim ? "var(--ink)" : "var(--surface)", stroke: "var(--ink)", "stroke-width": 1.1 });
+      }
+    });
+    const stages = s.stages || [];
+    if (!stages.length) { add("text", { x: x(r.a) + 10, y: y0 + rowH / 2, "dominant-baseline": "middle" }, "Watch stages not available for this night"); return; }
+    for (const seg of stages) {
+      const lane = LANES.findIndex(l => l[0] === seg.stage); if (lane < 0) continue;
+      const a = Math.max(r.a, (+new Date(seg.start) - r.noon) / 3600000), b = Math.min(r.b, (+new Date(seg.end) - r.noon) / 3600000);
+      if (b <= a) continue;
+      add("rect", { x: x(a), y: y0 + lane * laneH + 1, width: Math.max(1.2, x(b) - x(a)), height: laneH - 2, rx: 2, fill: `var(--${seg.stage})` });
+    }
+    const asleep = ["core", "deep", "rem"].reduce((t, k) => t + stageMinutes(s, k), 0);
+    add("text", { x: W - R + 14, y: y0 + rowH / 2 - 8, "dominant-baseline": "middle", class: "strong" }, minutesText(asleep) + " asleep");
+    add("text", { x: W - R + 14, y: y0 + rowH / 2 + 8, "dominant-baseline": "middle" },
+        "Deep " + minutesText(stageMinutes(s, "deep")) + " · REM " + minutesText(stageMinutes(s, "rem")));
+    if (r.n.id === selectedId) add("rect", { x: x(r.a) - 2, y: y0 - 2, width: x(r.b) - x(r.a) + 4, height: rowH + 4, rx: 5, fill: "none", stroke: "var(--accent)", "stroke-width": 2 });
+  });
+
+  // Hover names the stage under the pointer; a click opens that night.
+  const tip = $("hypnoTip");
+  const hit = add("rect", { x: 0, y: 0, width: W, height: H - 18, fill: "transparent" }); hit.style.cursor = "pointer";
+  const rowAt = ev => { const box = svg.getBoundingClientRect();
+    const fy = (ev.clientY - box.top) / box.height * H, fx = (ev.clientX - box.left) / box.width * W;
+    const i = Math.floor((fy - T + 8) / (rowH + gap)); return { box, fx, fy, r: rows[i] }; };
+  hit.addEventListener("pointermove", ev => {
+    const { box, fx, fy, r } = rowAt(ev);
+    if (!r) { tip.style.display = "none"; return; }
+    const h = lo + (fx - L) / (W - L - R) * (hi - lo), t = r.noon + h * 3600000;
+    const seg = h >= r.a && h <= r.b ? (r.n.summary.stages || []).find(g => +new Date(g.start) <= t && t < +new Date(g.end)) : null;
+    const line = el("div");
+    if (seg) line.append(el("span", clock(h) + " ", "k"), el("b", (LANES.find(l => l[0] === seg.stage) || [0, seg.stage])[1]),
+                         el("span", " for " + minutesText((new Date(seg.end) - new Date(seg.start)) / 60000), "k"));
+    else line.append(el("span", timeText(new Date(r.n.started_at)) + " to " + timeText(new Date(r.n.ended_at)), "k"));
+    tip.replaceChildren(el("b", new Date(r.n.started_at).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })), line);
+    // Name the block under the pointer, if there is one within its 90 seconds.
+    const li = Math.floor((fy - (T + rows.indexOf(r) * (rowH + gap)) - rowH - 6) / markH);
+    const lane = li >= 0 && li < lanes.length ? lanes[li][0] : null;
+    const near = (r.blocks || []).filter(b => !lane || laneOf(b) === lane)
+                                 .map(b => ({ b, d: t - +new Date(b.time) })).filter(o => o.d >= -45000 && o.d <= 135000)
+                                 .sort((p, q) => Math.abs(p.d - 45000) - Math.abs(q.d - 45000))[0];
+    if (near) { const b = near.b, bl = el("div");
+      const name = b.arm ? (ARMS.find(a => a[0] === b.arm) || [0, b.arm])[1] : (b.stim ? "Early taps" : "Sham");
+      bl.append(el("span", "Block ", "k"), el("b", name),
+                el("span", (b.pace != null && b.stim ? " at " + Math.round(b.pace) + "/min" : "") + (b.moved ? ", moved" : ""), "k"));
+      tip.append(bl); }
+    tip.style.display = "block";
+    const px = ev.clientX - box.left, flip = px > box.width - tip.offsetWidth - 20;
+    tip.style.left = (flip ? px - tip.offsetWidth - 12 : px + 12) + "px";
+    tip.style.top = Math.max(0, ev.clientY - box.top + 14) + "px";
+  });
+  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+  hit.addEventListener("click", ev => { const { r } = rowAt(ev); if (!r) return; selectedId = r.n.id; render(); showDetail(r.n).then(() => $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" })); });
+}
+
+const ARMS = [["sham", "Sham"], ["paced3", "Light −3%"], ["paced6", "Light −6%"], ["fixed", "Light fixed"], ["firm3", "Firm −3%"], ["heartbeat3", "Heartbeat −3%"]];
+const STAGES = [["all", "All sleep"], ["core", "Core"], ["deep", "Deep"], ["rem", "REM"], ["awake", "Awake"], ["none", "Not staged yet"]];
+
+function renderArms(nights) {
+  // Label every exploration block with the watch's stage at the time it started.
+  const labelled = nights.flatMap(n => (n.summary.blocks || []).filter(b => b.arm != null).map(b => {
+    const t = +new Date(b.time);
+    const seg = (n.summary.stages || []).find(g => +new Date(g.start) <= t && t < +new Date(g.end));
+    return { ...b, stage: seg ? seg.stage : "none" };
+  }));
+  $("armsCard").classList.toggle("hidden", !labelled.length);
+  if (!labelled.length) return;
+  const tr = el("tr"); ["Setting", "Stage", "Blocks", "Moved", "Heart rate during", "Heart rate after"].forEach(h => tr.append(el("th", h)));
+  $("arms").tHead.replaceChildren(tr);
+  const rows = [];
+  for (const [arm, armName] of ARMS) {
+    for (const [stage, stageName] of STAGES) {
+      const set = labelled.filter(b => b.arm === arm && (stage === "all" || b.stage === stage));
+      if (!set.length) continue;
+      const st = blockStats(set), row = el("tr");
+      row.className = stage === "all" ? "lead" : "part";
+      [armName, stageName, String(st.n), null,
+       signed(st.hrDuring) + (st.hrDuring == null ? "" : " bpm"), signed(st.hrChange) + (st.hrChange == null ? "" : " bpm")]
+        .forEach(c => row.append(el("td", c)));
+      // Share of blocks followed by movement, as a number with a small bar beside it.
+      const meter = el("span", null, "meter"), track = el("i"), fill = el("b");
+      fill.style.width = Math.round((st.movedRate || 0) * 100) + "%";
+      track.append(fill);
+      meter.append(document.createTextNode(st.moved + " (" + pct(st.movedRate) + ")"), track);
+      row.children[3].append(meter);
+      rows.push(row);
+    }
+  }
+  $("arms").tBodies[0].replaceChildren(...rows);
+}
+
+// ---------- what each setting does to the stage ----------
+const FROM = [["core", "Core"], ["deep", "Deep"], ["rem", "REM"]];
+const AFTER_MS = 5 * 60000;
+
+function renderShift(nights) {
+  const win = +$("shiftWindow").value;
+  const stageAt = (stages, t) => { const g = stages.find(g => +new Date(g.start) <= t && t < +new Date(g.end)); return g ? g.stage : null; };
+  const rows = [];
+  for (const n of nights) {
+    const st = n.summary.stages || []; if (!st.length) continue;
+    // Waking time: the wearer's planned one when set, otherwise when the night ended.
+    const wake = +new Date(n.summary.wakeTarget || n.ended_at);
+    for (const b of n.summary.blocks || []) {
+      if (b.arm == null) continue;
+      const t = +new Date(b.time), toWake = (wake - t) / 60000;
+      if (win > 0 && !(toWake >= 0 && toWake <= win)) continue;
+      if (win < 0 && !(toWake > -win)) continue;
+      const from = stageAt(st, t), to = stageAt(st, t + AFTER_MS);
+      if (from && to) rows.push({ arm: b.arm, from, to });
+    }
+  }
+  $("shiftCard").classList.toggle("hidden", !rows.length && win === 0);
+  const tr = el("tr"); ["Setting", "Stage at start", "Blocks", "Stayed", "→ Deep", "→ Core", "→ REM", "→ Awake"].forEach(h => tr.append(el("th", h)));
+  $("shift").tHead.replaceChildren(tr);
+  const out = [];
+  for (const [arm, armName] of ARMS) {
+    let first = true;
+    for (const [from, fromName] of FROM) {
+      const set = rows.filter(r => r.arm === arm && r.from === from);
+      if (!set.length) continue;
+      const share = to => { const k = set.filter(r => r.to === to).length; return to === from ? "·" : k ? pct(k / set.length) : "0%"; };
+      const row = el("tr"); row.className = (first ? "lead" : "part") + (arm === "sham" ? " sham" : "");
+      [armName, fromName, String(set.length), pct(set.filter(r => r.to === from).length / set.length),
+       share("deep"), share("core"), share("rem"), share("awake")].forEach(c => row.append(el("td", c)));
+      out.push(row); first = false;
+    }
+  }
+  if (!out.length) { const td = el("td", "No blocks with watch stages in this part of the night yet.", "empty"); td.colSpan = 8; const r = el("tr"); r.append(td); out.push(r); }
+  $("shift").tBodies[0].replaceChildren(...out);
+}
+
+async function showDetail(night) {
+  $("detail").classList.remove("hidden");
+  const start = new Date(night.started_at), end = new Date(night.ended_at);
+  $("detailTitle").textContent = "Night of " + start.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  $("detailSub").textContent = "Loading recording…";
+  $("chart").replaceChildren();
+  let epochs = [];
+  try {
+    const rows = await api("/rest/v1/nights?select=epochs&id=eq." + night.id);
+    const recording = (rows[0] && rows[0].epochs) || [];
+    // Newer uploads wrap the epochs in an object alongside the fine heart-rate readings.
+    epochs = Array.isArray(recording) ? recording : (recording.epochs || []);
+  } catch (e) { $("detailSub").textContent = e.message; return; }
+  if (selectedId !== night.id) return;
+  $("detailSub").textContent = timeText(start) + " to " + timeText(end) + " · " + (night.device_label || "watch " + shortId(night.device_id))
+    + (epochs.length ? "" : " · raw recording not uploaded");
+  drawNight(night, epochs);
+}
+
+function drawNight(night, epochs) {
+  const s = night.summary, blocks = s.blocks || [], stages = s.stages || [];
+  const t0 = +new Date(night.started_at), t1 = +new Date(night.ended_at);
+  const W = 1000, L = 64, R = 16, plotW = W - L - R;
+  const x = t => L + (t - t0) / (t1 - t0) * plotW;
+  // Lanes share one time axis; each has its own scale, so no chart carries two y-axes.
+  const lane = { stage: [14, 22], block: [52, 34], hr: [108, 170], motion: [304, 70] };
+  const H = 410;
+  const svg = $("chart"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren();
+  const add = (tag, attrs, text) => { const e = svgEl(tag, attrs); if (text != null) e.textContent = text; svg.append(e); return e; };
+  const laneLabel = (text, y) => add("text", { x: 0, y: y, "dominant-baseline": "middle" }, text);
+
+  // Hour gridlines and labels.
+  const first = new Date(t0); first.setMinutes(0, 0, 0);
+  for (let t = +first + 3600000; t < t1; t += 3600000) {
+    add("line", { x1: x(t), x2: x(t), y1: lane.stage[0], y2: lane.motion[0] + lane.motion[1], stroke: "var(--grid)", "stroke-width": 1 });
+    add("text", { x: x(t), y: H - 10, "text-anchor": "middle" }, timeText(new Date(t)));
+  }
+
+  // Sleep stages from the watch.
+  laneLabel("Stage", lane.stage[0] + lane.stage[1] / 2);
+  if (!stages.length) add("text", { x: L, y: lane.stage[0] + 14 }, "Watch stages not available for this night");
+  for (const seg of stages) {
+    const a = Math.max(t0, +new Date(seg.start)), b = Math.min(t1, +new Date(seg.end));
+    if (b <= a) continue;
+    add("rect", { x: x(a), y: lane.stage[0], width: Math.max(0.5, x(b) - x(a)), height: lane.stage[1], rx: 2, fill: `var(--${seg.stage})` });
+  }
+
+  // Stimulation blocks: filled = buzz, hollow = sham; a tick above marks movement afterwards.
+  laneLabel("Buzz", lane.block[0] + 8); laneLabel("Sham", lane.block[0] + 26);
+  for (const b of blocks) {
+    const cx = x(+new Date(b.time)), cy = lane.block[0] + (b.stim ? 8 : 26);
+    add("circle", { cx, cy, r: 4.5, fill: b.stim ? "var(--ink)" : "var(--surface)", stroke: "var(--ink)", "stroke-width": 1.5 });
+    if (b.moved) add("line", { x1: cx, x2: cx, y1: cy - 9, y2: cy + 9, stroke: "var(--critical)", "stroke-width": 2 });
+  }
+
+  // Heart rate.
+  const hrPts = epochs.filter(e => e.heartRate != null).map(e => [+new Date(e.time), e.heartRate]);
+  laneLabel("Heart rate", lane.hr[0] - 10);
+  let hrScale = null;
+  if (hrPts.length) {
+    const lo = Math.floor(Math.min(...hrPts.map(p => p[1])) / 10) * 10, hi = Math.ceil(Math.max(...hrPts.map(p => p[1])) / 10) * 10;
+    hrScale = v => lane.hr[0] + lane.hr[1] - (v - lo) / (hi - lo || 1) * lane.hr[1];
+    for (let v = lo; v <= hi; v += 10) {
+      add("line", { x1: L, x2: W - R, y1: hrScale(v), y2: hrScale(v), stroke: v === lo ? "var(--axis)" : "var(--grid)", "stroke-width": 1 });
+      add("text", { x: L - 8, y: hrScale(v), "text-anchor": "end", "dominant-baseline": "middle" }, v + (v === hi ? " bpm" : ""));
+    }
+    add("path", { d: hrPts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + hrScale(p[1]).toFixed(1)).join(""),
+                  fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  }
+
+  // Wrist movement, capped so one big turn doesn't flatten the rest.
+  laneLabel("Movement", lane.motion[0] - 10);
+  const cap = 0.3, base = lane.motion[0] + lane.motion[1];
+  add("line", { x1: L, x2: W - R, y1: base, y2: base, stroke: "var(--axis)", "stroke-width": 1 });
+  const barW = Math.max(0.6, plotW / Math.max(1, epochs.length) - 0.3);
+  for (const e of epochs) {
+    const h = Math.min(cap, e.maxMotion) / cap * lane.motion[1];
+    if (h < 0.5) continue;
+    add("rect", { x: x(+new Date(e.time)) - barW, y: base - h, width: barW, height: h, fill: "var(--ink-2)" });
+  }
+
+  // Legend: every encoding in the chart is named here, not left to colour alone.
+  const legend = [["Deep", "deep"], ["Core", "core"], ["REM", "rem"], ["Awake", "awake"]].map(([name, key]) => {
+    const item = el("span"); const sw = el("span", null, "swatch"); sw.style.background = `var(--${key})`;
+    item.append(sw, document.createTextNode(name)); return item;
+  });
+  const marker = (text, filled, tick) => {
+    const item = el("span"); const m = svgEl("svg", { width: 14, height: 18, viewBox: "0 0 14 18" }); m.style.width = "14px";
+    if (tick) m.append(svgEl("line", { x1: 7, x2: 7, y1: 0, y2: 18, stroke: "var(--critical)", "stroke-width": 2 }));
+    else m.append(svgEl("circle", { cx: 7, cy: 9, r: 4.5, fill: filled ? "var(--ink)" : "var(--surface)", stroke: "var(--ink)", "stroke-width": 1.5 }));
+    item.append(m, document.createTextNode(text)); return item;
+  };
+  $("legend").replaceChildren(...legend, marker("Buzz block", true), marker("Sham block", false), marker("Moved within a minute", false, true));
+
+  // Hover: a crosshair that snaps to the nearest epoch and lists every lane's value.
+  const cross = add("line", { y1: lane.stage[0], y2: base, stroke: "var(--ink-2)", "stroke-width": 1, visibility: "hidden" });
+  const hit = add("rect", { x: L, y: 0, width: plotW, height: H, fill: "transparent" });
+  const tip = $("tip");
+  const stageAt = t => { const seg = stages.find(g => +new Date(g.start) <= t && t < +new Date(g.end)); return seg ? seg.stage : null; };
+  hit.addEventListener("pointermove", ev => {
+    const box = svg.getBoundingClientRect();
+    const t = t0 + ((ev.clientX - box.left) / box.width * W - L) / plotW * (t1 - t0);
+    let near = null;
+    for (const e of epochs) { const d = Math.abs(+new Date(e.time) - t); if (!near || d < near.d) near = { e, d }; }
+    const at = near ? +new Date(near.e.time) : t;
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at)); cross.setAttribute("visibility", "visible");
+    const block = blocks.find(b => Math.abs(+new Date(b.time) - at) <= 60000);
+    const rows = [
+      ["Stage", stageAt(at) ? stageAt(at)[0].toUpperCase() + stageAt(at).slice(1) : "–"],
+      ["Heart rate", near && near.e.heartRate != null ? Math.round(near.e.heartRate) + " bpm" : "–"],
+      ["Movement", near ? near.e.maxMotion.toFixed(3) + " g" : "–"],
+    ];
+    if (block) rows.push(["Block", (block.stim ? "Buzz" : "Sham") + (block.arm && block.arm !== "sham" ? " " + (ARMS.find(a => a[0] === block.arm) || [0, block.arm])[1] : "") + (block.pace != null && block.stim ? " at " + Math.round(block.pace) + "/min" : "") + (block.moved ? ", moved" : "")]);
+    tip.replaceChildren(el("b", timeText(new Date(at))), ...rows.map(([k, v]) => {
+      const r = el("div", null, "row"); r.append(el("span", k, "k"), el("b", v)); return r;
+    }));
+    tip.style.display = "block";
+    const px = (ev.clientX - box.left), flip = px > box.width - 190;
+    tip.style.left = (flip ? px - tip.offsetWidth - 12 : px + 12) + "px";
+    tip.style.top = Math.max(0, ev.clientY - box.top - 20) + "px";
+  });
+  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+}
+
+// ---------- wiring ----------
+$("loginForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("loginError").textContent = "";
+  try { await signIn($("email").value, $("password").value); $("password").value = ""; show(); }
+  catch (e) { $("loginError").textContent = e.message; }
+});
+$("signout").addEventListener("click", signOut);
+$("reload").addEventListener("click", load);
+$("range").addEventListener("change", render);
+$("device").addEventListener("change", render);
+$("shiftWindow").addEventListener("change", render);
+$("hypnoArm").addEventListener("change", render);
+show();
+</script>
+</body>
+</html>
