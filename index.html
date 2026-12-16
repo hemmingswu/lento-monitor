@@ -271,7 +271,7 @@ function signOut() {
 const minutesText = m => { if (m == null) return "–"; m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + "m"; };
 const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
 const signed = v => v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1);
-const timeText = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const timeText = d => d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 const shortId = id => (id || "").slice(0, 8);
 
 function stageMinutes(s, stage) {
@@ -368,7 +368,7 @@ function render() {
     const estAsleep = ((s.asleepEpochs || 0) + (s.deepEpochs || 0)) * s.epochSeconds / 60;
     const start = new Date(n.started_at);
     const cells = [
-      start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " " + timeText(start),
+      start.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + " " + timeText(start),
       n.device_label || shortId(n.device_id),
       s.phase ? s.phase[0].toUpperCase() + s.phase.slice(1) : "–",
       minutesText(watchAsleep ?? estAsleep) + (watchAsleep == null ? " est." : ""),
@@ -505,7 +505,7 @@ function drawTrend(t, watches, count, single) {
     const i = Math.max(0, Math.min(count - 1, Math.round((fx - L) / (W - L - R) * (count - 1))));
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
     const n = single ? watches[0][i] : null;
-    const head = "Night " + (i + 1) + (n ? " · " + new Date(n.started_at).toLocaleDateString([], { month: "short", day: "numeric" }) : "");
+    const head = "Night " + (i + 1) + (n ? " · " + new Date(n.started_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
     const line = el("div"); line.append(el("span", (single ? t.title : "Average") + " ", "k"), el("b", avg[i] == null ? "–" : t.fmt(avg[i])));
     tip.replaceChildren(el("b", head), line);
     if (n) tip.append(el("div", PHASES[n.summary.phase || "before"], "k"));
@@ -573,7 +573,7 @@ function renderHypno(nights) {
   rows.forEach((r, i) => {
     const y0 = T + i * (rowH + gap), s = r.n.summary, start = new Date(r.n.started_at);
     add("text", { x: 0, y: y0 + rowH / 2 - 7, "dominant-baseline": "middle", class: "strong" },
-        start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }));
+        start.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }));
     add("text", { x: 0, y: y0 + rowH / 2 + 9, "dominant-baseline": "middle" },
         "from " + timeText(start) + (many ? " · " + (r.n.device_label || shortId(r.n.device_id)) : ""));
     add("rect", { x: x(r.a), y: y0, width: x(r.b) - x(r.a), height: rowH, rx: 4, fill: "var(--page)" });
@@ -620,7 +620,7 @@ function renderHypno(nights) {
     if (seg) line.append(el("span", clock(h) + " ", "k"), el("b", (LANES.find(l => l[0] === seg.stage) || [0, seg.stage])[1]),
                          el("span", " for " + minutesText((new Date(seg.end) - new Date(seg.start)) / 60000), "k"));
     else line.append(el("span", timeText(new Date(r.n.started_at)) + " to " + timeText(new Date(r.n.ended_at)), "k"));
-    tip.replaceChildren(el("b", new Date(r.n.started_at).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })), line);
+    tip.replaceChildren(el("b", new Date(r.n.started_at).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })), line);
     // Name the block under the pointer, if there is one within its 90 seconds.
     const li = Math.floor((fy - (T + rows.indexOf(r) * (rowH + gap)) - rowH - 6) / markH);
     const lane = li >= 0 && li < lanes.length ? lanes[li][0] : null;
@@ -721,7 +721,7 @@ function renderShift(nights) {
 async function showDetail(night) {
   $("detail").classList.remove("hidden");
   const start = new Date(night.started_at), end = new Date(night.ended_at);
-  $("detailTitle").textContent = "Night of " + start.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  $("detailTitle").textContent = "Night of " + start.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
   $("detailSub").textContent = "Loading recording…";
   $("chart").replaceChildren();
   let epochs = [];
