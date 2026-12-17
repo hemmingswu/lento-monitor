@@ -65,7 +65,8 @@
   th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   th:first-child, td:first-child { padding-left: 0; }
   th:last-child, td:last-child { padding-right: 0; }
-  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), #nights th:nth-child(3), #nights td:nth-child(3) { text-align: left; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), #nights th:nth-child(3), #nights td:nth-child(3), #nights th:nth-child(4), #nights td:nth-child(4) { text-align: left; }
+  #kind td:first-child { font-weight: 600; }
   th { color: var(--ink-2); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
   tbody tr:last-child td { border-bottom: 0; }
   #nights tbody tr { cursor: pointer; }
@@ -177,6 +178,12 @@
       <p class="sub" id="trendSub"></p>
       <div class="legend hidden" id="trendLegend"></div>
       <div class="trends" id="trends"></div>
+    </div>
+
+    <div class="card hidden" id="kindCard">
+      <h2>By kind of night</h2>
+      <p class="sub">Each night from the exploration phase on is one of three kinds, picked at random. Averages over full nights with watch stages. This is the comparison for whole-night results such as total deep sleep; it needs about 8 to 10 nights of each kind before a difference means anything.</p>
+      <div class="scroll"><table id="kind"><thead></thead><tbody></tbody></table></div>
     </div>
 
     <div class="card hidden" id="hypnoCard">
@@ -338,6 +345,7 @@ function render() {
   const blocks = explored.length ? explored : paced.length ? paced : allBlocks;
   const design = explored.length ? "exploration blocks" : paced.length ? "heart-paced blocks" : "light-tap blocks";
   renderTrends(nights);
+  renderKinds(nights);
   renderHypno(nights);
   renderArms(nights);
   renderShift(nights);
@@ -358,7 +366,7 @@ function render() {
     return t;
   }));
 
-  const head = ["Night", "Watch", "Phase", "Asleep", "Deep (watch)", "Deep (est.)", "Restless", "Sleeping HR", "Rating", "Buzz moved", "Sham moved"];
+  const head = ["Night", "Watch", "Phase", "Kind", "Asleep", "Deep (watch)", "Deep (est.)", "Restless", "Sleeping HR", "Rating", "Buzz moved", "Sham moved"];
   const tr = el("tr"); head.forEach(h => tr.append(el("th", h)));
   $("nights").tHead.replaceChildren(tr);
   $("nights").tBodies[0].replaceChildren(...nights.map(n => {
@@ -371,6 +379,7 @@ function render() {
       start.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + " " + timeText(start),
       n.device_label || shortId(n.device_id),
       s.phase ? s.phase[0].toUpperCase() + s.phase.slice(1) : "–",
+      KINDS[s.mode] || "–",
       minutesText(watchAsleep ?? estAsleep) + (watchAsleep == null ? " est." : ""),
       minutesText(stageMinutes(s, "deep")),
       minutesText((s.deepEpochs || 0) * s.epochSeconds / 60),
@@ -516,6 +525,29 @@ function drawTrend(t, watches, count, single) {
   });
   hit.addEventListener("pointerleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
   return box;
+}
+
+// ---------- kinds of night ----------
+const KINDS = { none: "No taps", deepOnly: "Deep only", allSleep: "All sleep" };
+
+function renderKinds(nights) {
+  const full = nights.filter(n => n.summary.mode && n.ended_at && new Date(n.ended_at) - new Date(n.started_at) >= 3 * 3600000);
+  $("kindCard").classList.toggle("hidden", !full.length);
+  if (!full.length) return;
+  const tr = el("tr"); ["Kind of night", "Nights", "Asleep", "Deep", "Deep share", "REM", "Awake", "Restless", "Rating"].forEach(h => tr.append(el("th", h)));
+  $("kind").tHead.replaceChildren(tr);
+  const avg = (set, f) => mean(set.map(f).filter(v => v != null && !Number.isNaN(v)));
+  $("kind").tBodies[0].replaceChildren(...Object.keys(KINDS).map(kind => {
+    const set = full.filter(n => n.summary.mode === kind), staged = set.filter(n => (n.summary.stages || []).length).map(n => n.summary);
+    const asleep = s => ["core", "deep", "rem"].reduce((t, k) => t + stageMinutes(s, k), 0);
+    const share = avg(staged, s => asleep(s) ? stageMinutes(s, "deep") / asleep(s) : null);
+    const rating = avg(set, n => n.summary.rating), restless = avg(set, n => n.summary.restlessEpisodes);
+    const row = el("tr");
+    [KINDS[kind], String(set.length), minutesText(avg(staged, asleep)), minutesText(avg(staged, s => stageMinutes(s, "deep"))),
+     share == null ? "–" : pct(share), minutesText(avg(staged, s => stageMinutes(s, "rem"))), minutesText(avg(staged, s => stageMinutes(s, "awake"))),
+     restless == null ? "–" : String(Math.round(restless)), rating == null ? "–" : rating.toFixed(1)].forEach(c => row.append(el("td", c)));
+    return row;
+  }));
 }
 
 // ---------- sleep-stage graphs ----------
